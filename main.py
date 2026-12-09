@@ -148,12 +148,10 @@ class TodoRow(tk.Frame):
         self.bubble = tk.Canvas(right_col, bg=self.app.colors["BG_PAPER"], bd=0,
                                 highlightthickness=0, height=52, cursor="xterm")
         self.bubble.bind("<Configure>", self._on_bubble_resize)
-        self.bubble.bind("<Button-1>", lambda _e: self.focus_entry())
         self.text_preview = tk.Canvas(right_col, bd=0, highlightthickness=0, cursor="xterm")
         self.text_preview._skip_material = True
         self.completion_line = tk.Canvas(right_col, bd=0, highlightthickness=0, height=7, cursor="xterm")
         self.completion_line._skip_material = True
-        self.completion_line.bind("<Button-1>", lambda _e: self.focus_entry())
 
         # Bindings
         self.entry.bind("<FocusIn>", self._on_focus_in)
@@ -168,6 +166,8 @@ class TodoRow(tk.Frame):
             self.entry, self.text_preview, self.var, self.font_normal,
             lambda: self.app.theme == "newjeans", self._text_colors,
             after_render=self._draw_completion_line)
+        self.live_text.bind_surface(self.bubble)
+        self.live_text.bind_surface(self.completion_line)
 
         self.apply_theme()
 
@@ -338,6 +338,8 @@ class TodoRow(tk.Frame):
 
     def _on_backspace(self, _event=None):
         """On an empty row, Backspace deletes the current row (keeping at least 1 row)."""
+        if self.live_text.has_preedit():
+            return "break"
         if self.var.get() == "":
             self.app.delete_row(self)
             return "break"
@@ -879,11 +881,15 @@ class MujiTodoApp:
         self.schedule_save()
 
     def _repack_rows(self):
-        for r in self.rows:
-            r.pack_forget()
+        # Reorder in place: unmapping every row exposes the bare window and
+        # drops the native editor focus while its background is being rebuilt.
+        packed = self.list_frame.pack_slaves()
         for index, r in enumerate(self.rows):
-            r.pack(side="top", fill="x")
-            r.apply_theme(index)
+            position = {"after": self.rows[index-1]} if index else (
+                {"before": packed[0]} if packed and packed[0] is not r else {})
+            r.pack(side="top", fill="x", **position)
+            if r.character_index != index % CHARACTER_COUNT:
+                r.apply_theme(index)
 
     def focus_row(self, index: int, end: bool = False):
         if 0 <= index < len(self.rows):

@@ -38,7 +38,7 @@ class SceneMaterial:
         positions = [(74, 18, 6), (width-77, 24, 5)]
         start = self.app.header.winfo_height() + self.app.title_height()
         positions.extend((7, start + index*self.app.row_height() + 35, 6)
-                         for index in range(len(self.app.rows))
+                         for index in range(max(0, (height-start)//self.app.row_height()))
                          if start + index*self.app.row_height() + 42 < height)
         for x, y, radius in positions:
             # A subtle offset makes white visible against the pale scene.
@@ -69,7 +69,7 @@ class SceneMaterial:
                 photo.tk.call(str(photo), "copy", str(self.texture), "-from", sx, sy, sx+w, sy+h, "-to", dx, dy)
                 dx += w
             dy += h
-        return photo, (width, height, x, y)
+        return photo, (width, height, x, y, self._texture_signature)
 
     def refresh(self):
         if self._after_id is not None:
@@ -82,7 +82,11 @@ class SceneMaterial:
             return
         width = max(1, self.app.panel.winfo_width())
         height = max(1, self.app.panel.winfo_height())
-        signature = (self.app.theme, width, height)
+        # Anchor one scene to the display, so growing/shrinking a task list
+        # reveals/hides pixels instead of rescaling the whole visible scene.
+        _, top, _, bottom = self.app._work_area()
+        scene_height = max(height, bottom-top)
+        signature = (self.app.theme, width, scene_height)
         if self.texture is None or self._texture_signature != signature:
             image_path = self.image_path
             if not os.path.isfile(image_path):
@@ -92,14 +96,15 @@ class SceneMaterial:
             # Fit the scene using hard nearest-neighbour pixels.
             source = self._pixel_source
             sx = max(1, round(source.width() / math.ceil(width / 4)))
-            sy = max(1, round(source.height() / math.ceil(height / 4)))
+            sy = max(1, round(source.height() / math.ceil(scene_height / 4)))
             while math.ceil(source.width() / sx) * 4 < width:
                 sx -= 1
-            while math.ceil(source.height() / sy) * 4 < height:
+            while math.ceil(source.height() / sy) * 4 < scene_height:
                 sy -= 1
             self.texture = source.subsample(sx, sy).zoom(4, 4)
-            self._add_scene_stars(width, height)
-            self.clear()
+            self._add_scene_stars(width, scene_height)
+            # Keep the previous painted layers visible until each replacement
+            # crop is ready. Resizing must not destroy the entire scene first.
             self._texture_theme = self.app.theme
             self._texture_signature = signature
         for widget in list(self.layers):
@@ -117,15 +122,17 @@ class SceneMaterial:
                 width, height = min(max(1, widget.winfo_width()), 600), min(max(1, widget.winfo_height()), 1600)
                 x = widget.winfo_rootx() - self.app.root.winfo_rootx()
                 y = widget.winfo_rooty() - self.app.root.winfo_rooty()
-                key = (width, height, x, y)
+                key = (width, height, x, y, self._texture_signature)
                 previous = self.layers.get(widget)
                 stale_layer = previous is not None and isinstance(widget, tk.Frame) and not previous[0].winfo_exists()
                 if previous is None or previous[2] != key or stale_layer or (isinstance(widget, tk.Canvas) and not widget.find_withtag("glitter_material")):
                     photo, key = self._crop(widget)
                     if isinstance(widget, tk.Canvas):
-                        widget.delete("glitter_material")
-                        widget.create_image(0, 0, anchor="nw", image=photo, tags="glitter_material")
-                        widget.tag_lower("glitter_material")
+                        previous_items = widget.find_withtag("glitter_material")
+                        new_item = widget.create_image(0, 0, anchor="nw", image=photo, tags="glitter_material")
+                        widget.tag_lower(new_item)
+                        for old_item in previous_items:
+                            widget.delete(old_item)
                         layer = None
                     else:
                         layer = previous[0] if previous and previous[0].winfo_exists() else None

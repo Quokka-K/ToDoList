@@ -22,13 +22,63 @@ class LiveOutlinedText:
         entry.bind("<KeyRelease>", self._key_released, add="+")
         entry.bind("<FocusIn>", self._focus_in, add="+")
         entry.bind("<FocusOut>", self._focus_out, add="+")
+        entry.bind("<<TraverseIn>>", self._traverse_in, add="+")
+        entry.bind("<BackSpace>", self._backspace, add="+")
         entry.bind("<Destroy>", self._destroy, add="+")
         variable.trace_add("write", self.schedule)
-        canvas.bind("<Button-1>", self._click)
-        canvas.bind("<B1-Motion>", self._drag)
-        canvas.bind("<ButtonRelease-1>", self.schedule)
-        canvas.bind("<Double-Button-1>", self._word)
-        canvas.bind("<Triple-Button-1>", self._select_all)
+        self.bind_surface(canvas)
+
+    def bind_surface(self, surface):
+        """Every part of the visible editor shares the same pointer handling."""
+        surface.bind("<Button-1>", self._click)
+        surface.bind("<B1-Motion>", self._drag)
+        surface.bind("<ButtonRelease-1>", self.schedule)
+        surface.bind("<Double-Button-1>", self._word)
+        surface.bind("<Triple-Button-1>", self._select_all)
+        surface.configure(takefocus=False)
+        surface.bind("<BackSpace>", self._surface_delete)
+        surface.bind("<Delete>", self._surface_delete)
+
+    def _traverse_in(self, _event=None):
+        if self.enabled():
+            # Tk's Entry class selects the entire field on keyboard traversal.
+            # Keep the caret instead; deliberate drag/Ctrl+A selections remain.
+            self.entry.selection_clear()
+            self._caret_visible = True
+            self.schedule()
+            return "break"
+
+    def has_preedit(self):
+        return self.enabled() and bool(self.ime.read_composition()[0])
+
+    def _surface_delete(self, event):
+        if self.enabled():
+            self.entry.focus_force()
+            self.entry.event_generate("<KeyPress>", keysym=event.keysym, state=event.state)
+            self.schedule()
+            return "break"
+
+    def _backspace(self, event):
+        if not self.enabled() or event.state & 0x4:
+            return
+        if self.has_preedit():
+            return "break"  # The system IME owns edits to unconfirmed text.
+        selected = self._selection()
+        if selected:
+            self.entry.delete(*selected)
+        else:
+            end = self.entry.index("insert")
+            text = self.variable.get()
+            position = self._python_index(text, end)
+            if position > 0:
+                start = position-1
+                if self._utf16:
+                    start = len(text[:start].encode('utf-16-le', errors='surrogatepass'))//2
+                self.entry.delete(start, end)
+        self.entry.selection_clear()
+        self._caret_visible = True
+        self.schedule()
+        return "break"
 
     def _python_index(self, text, index):
         if not self._utf16:
@@ -170,8 +220,30 @@ class LiveOutlinedText:
         if self.after_render is not None:
             self.after_render()
 
+    def _pointer_x(self, event):
+        return event.x + event.widget.winfo_rootx() - self.canvas.winfo_rootx()
+
     def _position(self, event):
-        return self.entry.index(f"@{event.x}")
+        # Entry.index('@x') identifies the character under x, not the closest
+        # insertion gap. Our own painted text also has a different inset.
+        # Hit-test the displayed glyph midpoints, then return a native Tk index.
+        text = self.variable.get()
+        first = self._python_index(text, self.entry.index('@0'))
+        origin = 1
+        if self.entry.cget('justify') == 'center' and first == 0:
+            origin = max(1, (self.canvas.winfo_width()-self.font.measure(text))//2)
+        x = self._pointer_x(event) - origin
+        position = len(text)
+        left = 0
+        for offset in range(first, len(text)):
+            right = self.font.measure(text[first:offset+1])
+            if x < (left+right)/2:
+                position = offset
+                break
+            left = right
+        if self._utf16:
+            return len(text[:position].encode('utf-16-le', errors='surrogatepass'))//2
+        return position
 
     def _click(self, event):
         if self._composing:
@@ -179,7 +251,9 @@ class LiveOutlinedText:
             self._preedit("", 0, False)
             self.entry.after_idle(lambda: self._click(event) if self._alive else None)
             return "break"
-        self.entry.focus_set()
+        # A borderless window can retain a logical caret after another window
+        # owns keyboard focus. A deliberate click must acquire native focus too.
+        self.entry.focus_force()
         index = self._position(event)
         if event.state & 1:
             if not self.entry.selection_present():
@@ -194,9 +268,10 @@ class LiveOutlinedText:
         return "break"
 
     def _drag(self, event):
-        if event.x < 0:
+        x = self._pointer_x(event)
+        if x < 0:
             self.entry.xview_scroll(-1, "units")
-        elif event.x > self.canvas.winfo_width():
+        elif x > self.canvas.winfo_width():
             self.entry.xview_scroll(1, "units")
         index = self._position(event)
         self.entry.selection_to(index)
@@ -206,6 +281,7 @@ class LiveOutlinedText:
         return "break"
 
     def _word(self, event):
+        self.entry.focus_force()
         index = self._position(event)
         text = self.variable.get()
         start = int(self.entry.tk.call("string", "wordstart", text, index))
@@ -216,6 +292,7 @@ class LiveOutlinedText:
         return "break"
 
     def _select_all(self, _event=None):
+        self.entry.focus_force()
         self.entry.selection_range(0, "end")
         self.entry.icursor("end")
         self.schedule()

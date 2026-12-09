@@ -1,0 +1,36 @@
+# Personal task data, daily archives and backups (including nested copies)
+data.json
+data.json.*
+history/
+backups/
+.records/
+
+# Python / editors
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.vscode/
+.idea/
+
+# Local credentials, logs and temporary files
+.env
+.env.*
+*.pem
+*.key
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local development / build output and legacy nested installation
+/work/
+/outputs/
+/build/
+/dist/
+/TodoList/

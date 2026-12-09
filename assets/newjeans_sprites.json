@@ -1,0 +1,7 @@
+{
+  "image": "newjeans_pixel_sprites.png",
+  "order": ["blue", "pink", "yellow", "green", "purple", "bunny"],
+  "bounds": [[86, 112, 462, 455], [519, 92, 1000, 464], [1106, 93, 1466, 461], [70, 595, 439, 969], [535, 577, 967, 969], [1112, 553, 1456, 949]],
+  "display_size": 56,
+  "style": "pixel"
+}

@@ -33,6 +33,7 @@ WINDOW_WIDTH = 360
 ROW_HEIGHT = 72
 HEADER_HEIGHT = 42
 TITLE_HEIGHT = 76
+PLAIN_TITLE_HEIGHT = 56
 FOOTER_PAD = 18
 CONTENT_PAD = 26
 NOTE_PAD = 18
@@ -193,8 +194,9 @@ class TodoRow(tk.Frame):
             self.completion_line.place_forget()
             self.bubble.pack_forget()
             self.entry.place_forget()
-            self.entry.pack(side="top", fill="x", expand=True, pady=(0, 3))
             self.underline.pack(side="bottom", fill="x")
+            self.entry.pack(side="bottom", fill="x", expand=False,
+                            pady=(0, 2), after=self.underline)
         self._draw_checkbox()
         self._apply_text_style()
         self._draw_bubble()
@@ -607,7 +609,12 @@ class MujiTodoApp:
         return ROW_HEIGHT
 
     def title_height(self):
-        return TITLE_HEIGHT
+        return TITLE_HEIGHT if self.theme == "newjeans" else PLAIN_TITLE_HEIGHT
+
+    def footer_pad(self):
+        # Shift the plain-theme body upward while keeping the default window
+        # dimensions identical across themes.
+        return FOOTER_PAD + TITLE_HEIGHT - self.title_height()
 
     def _draw_title_art(self):
         if self.theme == "newjeans":
@@ -638,9 +645,10 @@ class MujiTodoApp:
             self.title_art.pack_forget()
             self.title_entry.place_forget()
             self.title_entry.configure(bg=self.colors["BG_PAPER"], fg=self.colors["INK_PRIMARY"])
-            self.title_entry.pack(fill="x", padx=CONTENT_PAD, pady=(8, 16))
+            self.title_entry.pack(fill="x", padx=CONTENT_PAD, pady=(8, 8))
             self.title_live.refresh()
         self.note_font.configure(weight="bold" if self.theme == "newjeans" else "normal")
+        self.note_frame.pack_configure(pady=(14, self.footer_pad()))
         self.note_text.configure(bg="#FFFFFF" if self.theme == "newjeans" else self.colors["BG_PAPER"],
                                  fg=self.colors["INK_PRIMARY"])
         if self.theme == "newjeans":
@@ -820,7 +828,7 @@ class MujiTodoApp:
                            self.note_line_height * int(self.note_text.cget("height"))
                            + 2 * int(self.note_text.cget("pady")))
         note_chrome = sum(NOTE_DIALOG_PAD_Y) if self.theme == "newjeans" else 2 * NOTE_BORDER
-        note_height = note_content + note_chrome + 14 + FOOTER_PAD
+        note_height = note_content + note_chrome + 14 + self.footer_pad()
         desired = HEADER_HEIGHT + self.title_height() + visible * self.row_height() + note_height + 2
         _, top, _, bottom = self._work_area()
         return min(desired, bottom - top)

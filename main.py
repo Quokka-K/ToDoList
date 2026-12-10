@@ -375,6 +375,7 @@ class MujiTodoApp:
         if self.theme not in THEMES:
             self.theme = "light"
         self.colors = THEMES[self.theme]
+        self.pinned = self._initial_state.get("pinned", False) is True
         self.material = None
         self.sprites = CharacterSprites(root, os.path.join(APP_DIR, "assets"))
         self.font_family = pick_font_family()
@@ -460,6 +461,18 @@ class MujiTodoApp:
         self.settings_btn.bind("<Button-1>", self.navigate_back)
         self.settings_btn.bind("<Enter>", lambda _e: self._draw_settings_icon(hover=True))
         self.settings_btn.bind("<Leave>", lambda _e: self._draw_settings_icon())
+        self.pin_btn = tk.Canvas(self.header, width=34, height=34, bd=0,
+                                 highlightthickness=0, bg=self.colors["BG_PAPER"],
+                                 cursor="hand2", takefocus=True)
+        self.pin_btn.place(x=50, rely=0.5, anchor="w")
+        self.pin_btn.bind("<Button-1>", self.toggle_pin)
+        self.pin_btn.bind("<space>", self.toggle_pin)
+        self.pin_btn.bind("<Return>", self.toggle_pin)
+        self.pin_btn.bind("<Enter>", lambda _e: self._draw_pin_icon(hover=True))
+        self.pin_btn.bind("<Leave>", lambda _e: self._draw_pin_icon())
+        self.pin_btn.bind("<FocusIn>", lambda _e: self._draw_pin_icon(hover=True))
+        self.pin_btn.bind("<FocusOut>", lambda _e: self._draw_pin_icon())
+        self._draw_pin_icon()
         self.page_heading_font = tkfont.Font(family=self.font_family, size=20, weight="bold")
         self.page_heading = tk.Canvas(self.header, width=160, height=38, bg=self.colors["BG_PAPER"],
                                        bd=0, highlightthickness=0, cursor="fleur")
@@ -584,6 +597,29 @@ class MujiTodoApp:
             return
         for y in (10, 17, 24):
             self.settings_btn.create_line(9, y, 28, y, fill=color, width=2, capstyle=tk.ROUND)
+
+    def _draw_pin_icon(self, hover=False):
+        clear_canvas_drawing(self.pin_btn)
+        color = self.colors["PIN_ACTIVE"] if self.pinned else self.colors["BTN_HOVER" if hover else "BTN_IDLE"]
+        # Upright pushpin: head, narrowed neck, shoulder and pointed stem.
+        self.pin_btn.create_polygon(12, 7, 22, 7, 22, 10, 20, 10,
+                                    20, 16, 24, 20, 10, 20, 14, 16,
+                                    14, 10, 12, 10,
+                                    fill=color if self.pinned else "", outline=color,
+                                    width=2, joinstyle=tk.MITER, tags="pin_icon")
+        self.pin_btn.create_line(17, 20, 17, 28, fill=color, width=2,
+                                 capstyle=tk.PROJECTING, tags="pin_icon")
+
+    def toggle_pin(self, _event=None):
+        self.pinned = not self.pinned
+        self._cancel_collapse_timer()
+        if self.pinned and self.is_collapsed:
+            self._expand_panel()
+        self._draw_pin_icon()
+        self.schedule_save()
+        if not self.pinned:
+            self._schedule_collapse_check()
+        return "break"
 
     def open_settings(self):
         for panel in self._panels:
@@ -736,6 +772,7 @@ class MujiTodoApp:
         self.status_label.configure(fg=self.colors["ERROR"] if self.last_save_error else self.colors["ACCENT"])
         self._configure_theme_layout()
         self._draw_settings_icon()
+        self._draw_pin_icon()
         for panel in list(self._panels):
             panel.render()
         self.material.schedule()
@@ -999,11 +1036,13 @@ class MujiTodoApp:
         self._cancel_collapse_timer()
 
     def _on_root_leave(self, _event=None):
-        if self.dock_edge and not self.is_collapsed and not self._dragging:
+        if self.dock_edge and not self.pinned and not self.is_collapsed and not self._dragging:
             self._check_and_collapse()
 
     def _schedule_collapse_check(self):
         self._cancel_collapse_timer()
+        if self.pinned:
+            return
         self._collapse_after_id = self.root.after_idle(self._check_and_collapse)
 
     def _cancel_collapse_timer(self):
@@ -1024,13 +1063,13 @@ class MujiTodoApp:
 
     def _check_and_collapse(self):
         self._cancel_collapse_timer()
-        if not self.dock_edge or self.is_collapsed or self._dragging:
+        if self.pinned or not self.dock_edge or self.is_collapsed or self._dragging:
             return
         if not self._is_pointer_inside():
             self._collapse_to_line()
 
     def _collapse_to_line(self):
-        if self.is_collapsed or not self.dock_edge:
+        if self.pinned or self.is_collapsed or not self.dock_edge:
             return
         if self._anim_after_id is not None:
             self.root.after_cancel(self._anim_after_id)
@@ -1097,6 +1136,7 @@ class MujiTodoApp:
             "title_mode": "date" if self._title_is_date else "custom",
             "note": self.note_text.get("1.0", "end-1c"),
             "dock_edge": self.dock_edge,
+            "pinned": self.pinned,
             "win_x": self.win_x,
             "win_y": self.win_y,
             "items": [row.to_dict() for row in self.rows],

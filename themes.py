@@ -10,6 +10,7 @@ THEMES = {
         "DOCK_LINE_IDLE": "#B5B4AE", "DOCK_LINE_HOVER": "#8F8E88",
         "NOTE_OUTLINE": "#AAA79F", "SELECT_BG": "#DFDDD6",
         "SURFACE": "#ECEAE4", "ACCENT": "#527C61", "ERROR": "#AD443D",
+        "PIN_ACTIVE": "#3F7753",
     },
     "dark": {
         "BG_PAPER": "#212121", "BORDER_OUTER": "#424242",
@@ -20,6 +21,7 @@ THEMES = {
         "DOCK_LINE_IDLE": "#626262", "DOCK_LINE_HOVER": "#919191",
         "NOTE_OUTLINE": "#686868", "SELECT_BG": "#484848",
         "SURFACE": "#303030", "ACCENT": "#9EC9AC", "ERROR": "#FFAAA0",
+        "PIN_ACTIVE": "#A5DEB5",
     },
     "newjeans": {
         "BG_PAPER": "#BDDCE5", "BORDER_OUTER": "#557F94",
@@ -30,5 +32,6 @@ THEMES = {
         "DOCK_LINE_IDLE": "#78B4C4", "DOCK_LINE_HOVER": "#6EDAC9",
         "NOTE_OUTLINE": "#557F94", "SELECT_BG": "#C0EAE9",
         "SURFACE": "#E9F4F5", "ACCENT": "#337A88", "ERROR": "#AE416C",
+        "PIN_ACTIVE": "#D42C83",
     },
 }

@@ -35,7 +35,7 @@ class SceneMaterial:
 
     def _add_scene_stars(self, width, height):
         # Native UI decoration over the cached scene, never an animation.
-        positions = [(74, 18, 6), (width-77, 24, 5)]
+        positions = [(98, 18, 6), (width-77, 24, 5)]
         start = self.app.header.winfo_height() + self.app.title_height()
         positions.extend((7, start + index*self.app.row_height() + 35, 6)
                          for index in range(max(0, (height-start)//self.app.row_height()))
